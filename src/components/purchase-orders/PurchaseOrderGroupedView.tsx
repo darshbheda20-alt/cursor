@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, AlertCircle, ShoppingCart, Check } from "lucide-react";
+import { ChevronDown, ChevronRight, AlertCircle, ShoppingCart, Check, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -50,7 +50,8 @@ interface ReorderGroupedViewProps {
 
 interface OrderedGroupedViewProps {
   orders: PurchaseOrder[];
-  onMarkAsReceived: (order: PurchaseOrder) => void;
+  onMarkAsReceived: (order: PurchaseOrder, qty?: number) => void;
+  onScanReceive?: (order: PurchaseOrder) => void;
   submitting: string | null;
   isHistory?: boolean;
 }
@@ -232,11 +233,13 @@ export function ReorderGroupedView({
 export function OrderedGroupedView({
   orders,
   onMarkAsReceived,
+  onScanReceive,
   submitting,
   isHistory = false,
 }: OrderedGroupedViewProps) {
   const [expandedNames, setExpandedNames] = useState<Set<string>>(new Set());
   const [expandedColors, setExpandedColors] = useState<Set<string>>(new Set());
+  const [receiveQuantities, setReceiveQuantities] = useState<Record<string, number>>({});
 
   const groupedOrders: GroupedData<PurchaseOrder> = orders.reduce((acc, order) => {
     const name = order.products.name;
@@ -396,9 +399,35 @@ export function OrderedGroupedView({
                                           Partial
                                         </Badge>
                                       )}
+                                      <Input
+                                        type="number"
+                                        min={1}
+                                        max={remaining}
+                                        value={receiveQuantities[order.id] ?? remaining}
+                                        onChange={(e) =>
+                                          setReceiveQuantities((prev) => ({
+                                            ...prev,
+                                            [order.id]: Math.min(
+                                              Math.max(1, parseInt(e.target.value) || 1),
+                                              remaining
+                                            ),
+                                          }))
+                                        }
+                                        className="w-16 h-8"
+                                      />
+                                      {onScanReceive && (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => onScanReceive(order)}
+                                          disabled={submitting === order.id}
+                                        >
+                                          <QrCode className="h-4 w-4" />
+                                        </Button>
+                                      )}
                                       <Button
                                         size="sm"
-                                        onClick={() => onMarkAsReceived(order)}
+                                        onClick={() => onMarkAsReceived(order, receiveQuantities[order.id] ?? remaining)}
                                         disabled={submitting === order.id}
                                       >
                                         <Check className="h-4 w-4" />

@@ -44,6 +44,7 @@ export default function PurchaseOrders() {
   const [completedOrders, setCompletedOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [orderQuantities, setOrderQuantities] = useState<Record<string, number>>({});
+  const [receiveQuantities, setReceiveQuantities] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [reorderViewMode, setReorderViewMode] = useState<"list" | "grouped">("list");
   const [orderedViewMode, setOrderedViewMode] = useState<"list" | "grouped">("list");
@@ -470,6 +471,7 @@ export default function PurchaseOrders() {
                 <OrderedGroupedView
                   orders={purchaseOrders}
                   onMarkAsReceived={handleMarkAsReceived}
+                  onScanReceive={(order) => setScanModalOrder(order)}
                   submitting={submitting}
                 />
               ) : (
@@ -535,23 +537,38 @@ export default function PurchaseOrders() {
                             <Badge variant="outline" className="bg-muted text-muted-foreground">
                               Remaining: {remaining}
                             </Badge>
-                            <div className="flex gap-2 mt-2">
+                            <div className="flex items-center gap-2 mt-2">
+                              <Input
+                                type="number"
+                                min={1}
+                                max={remaining}
+                                value={receiveQuantities[order.id] ?? remaining}
+                                onChange={(e) =>
+                                  setReceiveQuantities((prev) => ({
+                                    ...prev,
+                                    [order.id]: Math.min(
+                                      Math.max(1, parseInt(e.target.value) || 1),
+                                      remaining
+                                    ),
+                                  }))
+                                }
+                                className="w-20 h-8"
+                              />
                               <Button
                                 size="sm"
                                 variant="outline"
                                 onClick={() => setScanModalOrder(order)}
                                 disabled={submitting === order.id}
                               >
-                                <QrCode className="h-4 w-4 mr-1" />
-                                Scan
+                                <QrCode className="h-4 w-4" />
                               </Button>
                               <Button
                                 size="sm"
-                                onClick={() => handleMarkAsReceived(order)}
+                                onClick={() => handleMarkAsReceived(order, receiveQuantities[order.id] ?? remaining)}
                                 disabled={submitting === order.id}
                               >
                                 <Check className="h-4 w-4 mr-1" />
-                                Receive All
+                                Receive
                               </Button>
                             </div>
                           </div>
