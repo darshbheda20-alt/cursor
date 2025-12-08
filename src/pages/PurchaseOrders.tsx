@@ -5,10 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ClipboardList, AlertCircle, ShoppingCart, Package, Check, List, LayoutGrid, History } from "lucide-react";
+import { ClipboardList, AlertCircle, ShoppingCart, Package, Check, List, LayoutGrid, History, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ReorderGroupedView, OrderedGroupedView } from "@/components/purchase-orders/PurchaseOrderGroupedView";
+import { ReceiveScanModal } from "@/components/purchase-orders/ReceiveScanModal";
 
 interface LowStockProduct {
   id: string;
@@ -47,6 +48,7 @@ export default function PurchaseOrders() {
   const [reorderViewMode, setReorderViewMode] = useState<"list" | "grouped">("list");
   const [orderedViewMode, setOrderedViewMode] = useState<"list" | "grouped">("list");
   const [historyViewMode, setHistoryViewMode] = useState<"list" | "grouped">("list");
+  const [scanModalOrder, setScanModalOrder] = useState<PurchaseOrder | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -533,15 +535,25 @@ export default function PurchaseOrders() {
                             <Badge variant="outline" className="bg-muted text-muted-foreground">
                               Remaining: {remaining}
                             </Badge>
-                            <Button
-                              size="sm"
-                              onClick={() => handleMarkAsReceived(order)}
-                              disabled={submitting === order.id}
-                              className="mt-2"
-                            >
-                              <Check className="h-4 w-4 mr-1" />
-                              Receive All
-                            </Button>
+                            <div className="flex gap-2 mt-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setScanModalOrder(order)}
+                                disabled={submitting === order.id}
+                              >
+                                <QrCode className="h-4 w-4 mr-1" />
+                                Scan
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleMarkAsReceived(order)}
+                                disabled={submitting === order.id}
+                              >
+                                <Check className="h-4 w-4 mr-1" />
+                                Receive All
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -685,6 +697,19 @@ export default function PurchaseOrders() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Scan Modal */}
+      {scanModalOrder && (
+        <ReceiveScanModal
+          order={scanModalOrder}
+          open={!!scanModalOrder}
+          onOpenChange={(open) => !open && setScanModalOrder(null)}
+          onComplete={() => {
+            setScanModalOrder(null);
+            fetchData();
+          }}
+        />
+      )}
     </div>
   );
 }
