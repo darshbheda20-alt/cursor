@@ -105,38 +105,44 @@ export function ReceiveScanModal({
     return null;
   };
 
-  const handleBarcodeScan = useCallback(async (barcode: string) => {
+  // Use a ref to store the handler to prevent re-creation issues
+  const handleBarcodeScanRef = useRef<((barcode: string) => Promise<void>) | null>(null);
+  
+  // Track if we're currently processing to prevent any double-processing
+  const isProcessingRef = useRef(false);
+  
+  handleBarcodeScanRef.current = async (barcode: string) => {
     const trimmedBarcode = barcode.trim();
     const now = Date.now();
     
-    // Create unique scan key with timestamp bucket (1 second window)
-    const scanKey = `${trimmedBarcode}-${Math.floor(now / 1000)}`;
+    // CRITICAL: Prevent any concurrent processing
+    if (isProcessingRef.current) {
+      console.log("[ReceiveScanModal] Already processing, ignoring:", trimmedBarcode);
+      return;
+    }
+    
+    // Create unique scan key with timestamp bucket (2 second window)
+    const scanKey = `${trimmedBarcode}-${Math.floor(now / 2000)}`;
     
     // If we already processed this exact scan in this time window, ignore
     if (scanProcessedRef.current.has(scanKey)) {
-      console.log("Duplicate scan ignored:", scanKey);
+      console.log("[ReceiveScanModal] Duplicate scan ignored:", scanKey);
       return;
     }
     
-    // Prevent rapid scans within 800ms
-    if (now - lastScanTimeRef.current < 800) {
-      console.log("Scan too fast, ignoring");
+    // Prevent rapid scans within 1 second
+    if (now - lastScanTimeRef.current < 1000) {
+      console.log("[ReceiveScanModal] Scan too fast, ignoring. Delta:", now - lastScanTimeRef.current);
       return;
     }
     
-    // Mark this scan as processed
+    // Mark as processing IMMEDIATELY before any async work
+    isProcessingRef.current = true;
     scanProcessedRef.current.add(scanKey);
     lastScanTimeRef.current = now;
     lastScannedBarcodeRef.current = trimmedBarcode;
 
-    // Clean up old scan keys (older than 2 seconds)
-    const cutoff = Math.floor(now / 1000) - 2;
-    scanProcessedRef.current.forEach((key) => {
-      const keyTime = parseInt(key.split('-').pop() || '0');
-      if (keyTime < cutoff) {
-        scanProcessedRef.current.delete(key);
-      }
-    });
+    console.log("[ReceiveScanModal] Processing scan:", trimmedBarcode, "at", now);
 
     setProcessing(true);
 
@@ -146,7 +152,10 @@ export function ReceiveScanModal({
 
       if (matchedProductId === order.product_id) {
         // Barcode matches expected product - increment count
-        setScannedCount((prev) => prev + 1);
+        setScannedCount((prev) => {
+          console.log("[ReceiveScanModal] Incrementing count from", prev, "to", prev + 1);
+          return prev + 1;
+        });
         setLastScanResult("success");
         setLastScanMessage(`Scanned: ${trimmedBarcode}`);
         toast.success(`+1 ${order.products.name}`);
@@ -157,14 +166,25 @@ export function ReceiveScanModal({
         toast.error(`Wrong product scanned. Expected: ${order.products.name}`);
       }
     } catch (error) {
-      console.error("Error processing scan:", error);
+      console.error("[ReceiveScanModal] Error processing scan:", error);
       setLastScanResult("error");
       setLastScanMessage("Error processing scan");
       toast.error("Error processing scan");
     } finally {
       setProcessing(false);
+      // Release the processing lock after a delay to prevent rapid re-processing
+      setTimeout(() => {
+        isProcessingRef.current = false;
+      }, 500);
     }
-  }, [order.product_id, order.products.name, expectedMasterSku]);
+  };
+
+  // Stable callback that uses the ref - this NEVER changes identity
+  const handleBarcodeScan = useCallback((barcode: string) => {
+    if (handleBarcodeScanRef.current) {
+      handleBarcodeScanRef.current(barcode);
+    }
+  }, []);
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
