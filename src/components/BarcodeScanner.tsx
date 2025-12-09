@@ -73,7 +73,13 @@ export default function BarcodeScanner({ onScan }: BarcodeScannerProps) {
     }
   }, []);
 
-  // Initialize Web Worker
+  // Store onScan in a ref to avoid re-creating worker
+  const onScanRef = useRef(onScan);
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
+
+  // Initialize Web Worker - NO dependencies to prevent re-creation
   useEffect(() => {
     const worker = new Worker(
       new URL('../workers/barcodeDecoder.worker.ts', import.meta.url),
@@ -146,7 +152,8 @@ export default function BarcodeScanner({ onScan }: BarcodeScannerProps) {
             // Audio not supported
           }
 
-          onScan(consensus.barcode!);
+          // Use ref to call onScan - prevents worker re-creation
+          onScanRef.current(consensus.barcode!);
           toast.success(`Barcode scanned: ${consensus.barcode}`);
           stopCamera();
           setIsOpen(false);
@@ -200,7 +207,7 @@ export default function BarcodeScanner({ onScan }: BarcodeScannerProps) {
         clearTimeout(consensusTimeoutRef.current);
       }
     };
-  }, [onScan]);
+  }, []); // Empty dependency array - worker created once only
 
   // Consensus check: require same code in 2+ consecutive frames OR majority in last 3-5
   const checkConsensus = (decodes: DecodeResult[]) => {
