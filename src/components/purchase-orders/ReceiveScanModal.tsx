@@ -49,6 +49,7 @@ export function ReceiveScanModal({
   const [manualBarcode, setManualBarcode] = useState("");
   const [processing, setProcessing] = useState(false);
   const lastScanTimeRef = useRef<number>(0);
+  const lastScannedBarcodeRef = useRef<string>("");
 
   const remaining = order.quantity_ordered - order.quantity_received - scannedCount;
   const expectedBarcode = order.products.barcode?.trim();
@@ -61,6 +62,7 @@ export function ReceiveScanModal({
       setLastScanResult(null);
       setLastScanMessage("");
       setManualBarcode("");
+      lastScannedBarcodeRef.current = "";
     }
   }, [open]);
 
@@ -104,19 +106,18 @@ export function ReceiveScanModal({
   const handleBarcodeScan = async (barcode: string) => {
     const trimmedBarcode = barcode.trim();
     
-    // Prevent duplicate scans within 300ms
+    // Prevent duplicate scans within 500ms AND same barcode within 1 second
     const now = Date.now();
-    if (now - lastScanTimeRef.current < 300) {
+    if (now - lastScanTimeRef.current < 500) {
       return;
     }
+    
+    // If same barcode scanned within 1 second, ignore (prevents double-firing)
+    if (trimmedBarcode === lastScannedBarcodeRef.current && now - lastScanTimeRef.current < 1000) {
+      return;
+    }
+    
     lastScanTimeRef.current = now;
-
-    if (remaining <= 0) {
-      setLastScanResult("error");
-      setLastScanMessage("All units already scanned");
-      toast.error("All units already scanned");
-      return;
-    }
 
     setProcessing(true);
 
@@ -126,6 +127,7 @@ export function ReceiveScanModal({
 
       if (matchedProductId === order.product_id) {
         // Barcode matches expected product - increment count
+        lastScannedBarcodeRef.current = trimmedBarcode;
         setScannedCount((prev) => prev + 1);
         setLastScanResult("success");
         setLastScanMessage(`Scanned: ${trimmedBarcode}`);
