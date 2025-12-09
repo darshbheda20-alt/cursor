@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,7 @@ export function ReceiveScanModal({
   const [processing, setProcessing] = useState(false);
   const lastScanTimeRef = useRef<number>(0);
   const lastScannedBarcodeRef = useRef<string>("");
+  const scanProcessedRef = useRef<Set<string>>(new Set());
 
   const remaining = order.quantity_ordered - order.quantity_received - scannedCount;
   const expectedBarcode = order.products.barcode?.trim();
@@ -63,6 +64,7 @@ export function ReceiveScanModal({
       setLastScanMessage("");
       setManualBarcode("");
       lastScannedBarcodeRef.current = "";
+      scanProcessedRef.current = new Set();
     }
   }, [open]);
 
@@ -103,21 +105,38 @@ export function ReceiveScanModal({
     return null;
   };
 
-  const handleBarcodeScan = async (barcode: string) => {
+  const handleBarcodeScan = useCallback(async (barcode: string) => {
     const trimmedBarcode = barcode.trim();
-    
-    // Prevent duplicate scans within 500ms AND same barcode within 1 second
     const now = Date.now();
-    if (now - lastScanTimeRef.current < 500) {
+    
+    // Create unique scan key with timestamp bucket (1 second window)
+    const scanKey = `${trimmedBarcode}-${Math.floor(now / 1000)}`;
+    
+    // If we already processed this exact scan in this time window, ignore
+    if (scanProcessedRef.current.has(scanKey)) {
+      console.log("Duplicate scan ignored:", scanKey);
       return;
     }
     
-    // If same barcode scanned within 1 second, ignore (prevents double-firing)
-    if (trimmedBarcode === lastScannedBarcodeRef.current && now - lastScanTimeRef.current < 1000) {
+    // Prevent rapid scans within 800ms
+    if (now - lastScanTimeRef.current < 800) {
+      console.log("Scan too fast, ignoring");
       return;
     }
     
+    // Mark this scan as processed
+    scanProcessedRef.current.add(scanKey);
     lastScanTimeRef.current = now;
+    lastScannedBarcodeRef.current = trimmedBarcode;
+
+    // Clean up old scan keys (older than 2 seconds)
+    const cutoff = Math.floor(now / 1000) - 2;
+    scanProcessedRef.current.forEach((key) => {
+      const keyTime = parseInt(key.split('-').pop() || '0');
+      if (keyTime < cutoff) {
+        scanProcessedRef.current.delete(key);
+      }
+    });
 
     setProcessing(true);
 
@@ -127,27 +146,14 @@ export function ReceiveScanModal({
 
       if (matchedProductId === order.product_id) {
         // Barcode matches expected product - increment count
-        lastScannedBarcodeRef.current = trimmedBarcode;
         setScannedCount((prev) => prev + 1);
         setLastScanResult("success");
         setLastScanMessage(`Scanned: ${trimmedBarcode}`);
-        
-        // Vibrate on success
-        if ('vibrate' in navigator) {
-          navigator.vibrate(100);
-        }
-        
         toast.success(`+1 ${order.products.name}`);
       } else {
         // Barcode doesn't match
         setLastScanResult("error");
         setLastScanMessage(`Wrong product! Expected: ${expectedMasterSku}`);
-        
-        // Vibrate pattern for error
-        if ('vibrate' in navigator) {
-          navigator.vibrate([100, 50, 100]);
-        }
-        
         toast.error(`Wrong product scanned. Expected: ${order.products.name}`);
       }
     } catch (error) {
@@ -158,7 +164,7 @@ export function ReceiveScanModal({
     } finally {
       setProcessing(false);
     }
-  };
+  }, [order.product_id, order.products.name, expectedMasterSku]);
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
